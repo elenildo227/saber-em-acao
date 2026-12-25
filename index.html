@@ -697,5 +697,161 @@ glassy.forEach(el=>{
 }
 </script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js')}</script>
+<!-- Medição de cliques: WhatsApp e amostra grátis (sem dados pessoais) -->
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script>
+(function () {
+  if (window.__saberMedicaoCliques) return;
+  window.__saberMedicaoCliques = true;
+
+  function limpar(valor, limite) {
+    try {
+      var texto = String(valor || '')
+        .replace(/[\u0000-\u001f\u007f]/g, ' ')
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, ' ')
+        .replace(/\+?\d[\d\s().-]{7,}\d/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!/[0-9A-Za-zÀ-ÖØ-öø-ÿ]/.test(texto)) return '';
+      return texto.slice(0, limite || 80).trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function enviar(nome, dados) {
+    try {
+      var limpos = {};
+      Object.keys(dados || {}).forEach(function (chave) {
+        var valor = limpar(dados[chave], chave === 'arquivo' ? 100 : 80);
+        if (valor) limpos[chave] = valor;
+      });
+      if (typeof window.va === 'function') {
+        window.va('event', { name: nome, data: limpos });
+      }
+    } catch (_) {}
+  }
+
+  function tituloAncestral(link) {
+    try {
+      var escopo = link.closest('article,.vitcard,.vitrot,li');
+      if (!escopo) {
+        var atual = link.parentElement;
+        var passos = 0;
+        while (atual && passos < 6) {
+          if (atual.querySelectorAll && atual.querySelectorAll('h3').length === 1) {
+            escopo = atual;
+            break;
+          }
+          atual = atual.parentElement;
+          passos += 1;
+        }
+      }
+      if (escopo) {
+        var titulo = escopo.querySelector('h3,h2,h4,h1');
+        if (titulo) return limpar(titulo.textContent, 80);
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function secaoDoLink(link) {
+    try {
+      var secao = link.closest('section[id]');
+      return secao ? limpar(secao.id, 40) : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function produtoDaMensagem(link) {
+    try {
+      var texto = new URL(link.href, window.location.href).searchParams.get('text') || '';
+      texto = limpar(texto, 180);
+      var achado =
+        texto.match(/amostra(?: grátis)? d[oa]s? (.+?)(?: no Saber em Ação| do Saber em Ação|\.|$)/i) ||
+        texto.match(/Quero (?:o|a|os|as) (.+?)(?: do Saber em Ação| da Saber em Ação| \(|\.|$)/i);
+      return achado ? limpar(achado[1], 80) : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function origemWhatsApp(link, rotulo, secao) {
+    try {
+      if (link.closest('#ok') || /Abrir o WhatsApp com esse pedido/i.test(rotulo)) {
+        return 'formulario_pedido_link';
+      }
+      if (link.closest('.dock')) return 'barra_inferior';
+      if (link.closest('.quick,.qrow')) return 'menu_atalhos';
+      if (link.closest('footer')) return 'rodape';
+      if (secao === 'prontos' && /amostra grátis/i.test(rotulo)) return 'vitrine_pedir_amostra';
+      if (secao === 'prontos') return 'vitrine_produto';
+      if (secao) return 'secao_' + secao;
+    } catch (_) {}
+    return 'link_whatsapp';
+  }
+
+  document.addEventListener('click', function (event) {
+    try {
+      var alvo = event.target;
+      if (!alvo || !alvo.closest) return;
+      var link = alvo.closest('a[href]');
+      if (!link) return;
+
+      var url;
+      try {
+        url = new URL(link.href || link.getAttribute('href') || '', window.location.href);
+      } catch (_) {
+        return;
+      }
+
+      var rotulo = limpar(link.getAttribute('aria-label') || link.textContent, 80);
+      var secao = secaoDoLink(link);
+
+      if (/(^|\.)wa\.me$/i.test(url.hostname)) {
+        var doFormulario = !!(link.closest('#ok') || link.closest('form'));
+        var produto = tituloAncestral(link) || (doFormulario ? '' : produtoDaMensagem(link));
+        enviar('clique_whatsapp', {
+          origem: origemWhatsApp(link, rotulo, secao),
+          produto: produto,
+          rotulo: rotulo,
+          secao: secao
+        });
+        return;
+      }
+
+      if (/\/amostras\//i.test(url.pathname) && /\.pdf$/i.test(url.pathname)) {
+        var arquivo = url.pathname.split('/').pop() || '';
+        try {
+          arquivo = decodeURIComponent(arquivo);
+        } catch (_) {}
+        enviar('baixar_amostra_gratis', {
+          origem: secao ? 'secao_' + secao : 'vitrine',
+          arquivo: arquivo,
+          produto: tituloAncestral(link),
+          rotulo: rotulo,
+          secao: secao
+        });
+      }
+    } catch (_) {}
+  }, { capture: true, passive: true });
+
+  document.addEventListener('submit', function (event) {
+    try {
+      var formulario = event.target;
+      if (formulario && formulario.id === 'f') {
+        enviar('clique_whatsapp', {
+          origem: 'formulario_pedido',
+          acao: 'enviar_pedido',
+          rotulo: 'Enviar pedido',
+          secao: 'pedido'
+        });
+      }
+    } catch (_) {}
+  }, { capture: true, passive: true });
+})();
+</script>
 </body>
 </html>
